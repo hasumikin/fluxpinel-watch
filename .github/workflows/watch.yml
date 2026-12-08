@@ -1,0 +1,97 @@
+name: Watch the Fluxpinel job of matz/spinel
+
+# The Fluxpinel job of matz/spinel does not fail its run on a master push
+# (continue-on-error), so GitHub sends no mail when a check fails there.
+# This workflow looks at the runs of that job that completed since its own
+# previous run. It fails when one of them has a failed check. GitHub then
+# sends its usual mail for a failed scheduled workflow to the person who
+# set the schedule of this file.
+#
+# This file is .github/workflows/watch.yml of a repository of the
+# maintainer of Fluxpinel. It keeps no state: the start time of its
+# previous run is the mark.
+
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+    inputs:
+      since:
+        description: 'Look at the runs completed after this time (UTC, as 2026-12-07T12:00:00Z). Default: the start of the previous run of this workflow.'
+        required: false
+
+permissions:
+  actions: read
+
+concurrency:
+  group: watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    name: Fluxpinel on the master of matz/spinel
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      UPSTREAM: matz/spinel
+      WORKFLOW: fluxpinel.yml
+      SINCE_INPUT: ${{ inputs.since }}
+    steps:
+      - name: Look for a failed check
+        run: |
+          set -euo pipefail
+
+          since="$SINCE_INPUT"
+          if [ -z "$since" ]; then
+            # The start of the newest run of this workflow that is not
+            # this run.
+            since=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/watch.yml/runs?per_page=5" \
+              --jq "[.workflow_runs[] | select(.id != $GITHUB_RUN_ID)][0].run_started_at // empty")
+          fi
+          if [ -z "$since" ]; then
+            since=$(date -u -d '1 hour ago' +%Y-%m-%dT%H:%M:%SZ)
+          fi
+          echo "Runs of $WORKFLOW on the master of $UPSTREAM completed after $since"
+
+          # A pending run that a newer push replaces ends as cancelled.
+          # It is not a failure, and the jobs of such a run have no steps.
+          gh api "repos/$UPSTREAM/actions/workflows/$WORKFLOW/runs?branch=master&event=push&status=completed&per_page=30" \
+            --jq ".workflow_runs[] | select(.updated_at > \"$since\") | [.id, .head_sha[0:9], .conclusion, .html_url, .display_title] | @tsv" \
+            > runs.tsv
+
+          bad=0
+          while IFS=$'\t' read -r id sha conclusion url title; do
+            # The steps that failed, and a job that ended as failed or
+            # timed out with no failed step.
+            failed=$(gh api "repos/$UPSTREAM/actions/runs/$id/jobs" --jq '
+              [.jobs[] | . as $j
+                | ([($j.steps // [])[] | select(.conclusion == "failure") | .name]) as $steps
+                | if ($steps | length) > 0 then $steps[]
+                  elif ($j.conclusion == "failure" or $j.conclusion == "timed_out") then "job \($j.name): \($j.conclusion)"
+                  else empty end
+              ] | join(", ")')
+            case "$conclusion" in
+              failure|timed_out|startup_failure)
+                [ -n "$failed" ] || failed="run: $conclusion" ;;
+            esac
+            if [ -n "$failed" ]; then
+              bad=1
+              echo "::error::Fluxpinel fails at $sha ($title): $failed. $url"
+              {
+                echo "### Fluxpinel fails at \`$sha\`"
+                echo
+                echo "- Commit: $title"
+                echo "- Failed: $failed"
+                echo "- Run: $url"
+                echo
+              } >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "ok $sha ($conclusion) $title"
+            fi
+          done < runs.tsv
+
+          if [ "$bad" = 0 ]; then
+            echo "No failed check."
+          fi
+          exit "$bad"
