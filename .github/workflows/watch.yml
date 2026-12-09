@@ -56,7 +56,7 @@ jobs:
 
           # A pending run that a newer push replaces ends as cancelled.
           # It is not a failure, and the jobs of such a run have no steps.
-          gh api "repos/$UPSTREAM/actions/workflows/$WORKFLOW/runs?branch=master&event=push&status=completed&per_page=30" \
+          gh api "repos/$UPSTREAM/actions/workflows/$WORKFLOW/runs?branch=master&event=push&status=completed&per_page=100" \
             --jq ".workflow_runs[] | select(.updated_at > \"$since\") | [.id, .head_sha[0:9], .conclusion, .html_url, .display_title] | @tsv" \
             > runs.tsv
 
