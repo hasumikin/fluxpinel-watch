@@ -9,12 +9,66 @@ Thus GitHub sends no mail for the failure.
 
 The workflow [watch.yml](.github/workflows/watch.yml) fills the gap:
 
-- It starts 2 times an hour.
 - It reads the runs of the Fluxpinel job that completed after its own previous start.
 - It fails when one of the runs has a failed check.
-- GitHub then sends its mail for a failed scheduled workflow to the owner of the schedule.
+- GitHub then sends its mail for a failed workflow.
 
 The summary of a failed run names the commit, the failed checks and the run on matz/spinel.
+
+## The two starts of the workflow
+
+- **The schedule of GitHub.** The workflow asks for 2 starts an hour.
+  GitHub can delay or drop a scheduled start, and many hours can pass between two starts.
+  GitHub sends the mail of a failed run to the person who set the schedule.
+- **A timer on a machine of the maintainer.** The timer starts the workflow 2 times an hour with `gh`.
+  GitHub does not drop such a start.
+  GitHub sends the mail of a failed run to the person who started the run.
+
+Each start reads the runs after the previous start of the workflow.
+Thus the two starts do not report a failed check twice.
+
+## The timer
+
+The timer is a pair of systemd user units.
+`gh` must be signed in as a person who can write to this repository.
+
+`~/.config/systemd/user/fluxpinel-watch.service`:
+
+```
+[Unit]
+Description=Start the watcher of the Fluxpinel job of matz/spinel
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/gh workflow run watch.yml -R hasumikin/fluxpinel-watch
+```
+
+`~/.config/systemd/user/fluxpinel-watch.timer`:
+
+```
+[Unit]
+Description=Start the watcher of the Fluxpinel job of matz/spinel, 2 times an hour
+
+[Timer]
+OnCalendar=*:05,35
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+Enable the timer:
+
+```
+systemctl --user daemon-reload
+systemctl --user enable --now fluxpinel-watch.timer
+```
+
+Read the log of the starts:
+
+```
+journalctl --user -u fluxpinel-watch.service
+```
 
 ## Start by hand
 
@@ -27,7 +81,8 @@ gh workflow run watch.yml -f since=2026-12-07T12:00:00Z
 The input `since` is optional.
 Without the input, the workflow uses the start of its previous run.
 
-## Keep the schedule alive
+## Keep the workflow alive
 
 GitHub disables a scheduled workflow after 60 days with no activity in the repository.
+A disabled workflow does not start, from the schedule or from the timer.
 Enable the workflow again from the Actions tab, or push a commit before the 60 days end.
