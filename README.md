@@ -17,10 +17,10 @@ The summary of a failed run names the commit, the failed checks and the run on m
 
 ## The two starts of the workflow
 
-- **The schedule of GitHub.** The workflow asks for 2 starts an hour.
+- **The schedule of GitHub.** The workflow asks for 2 starts a day.
   GitHub can delay or drop a scheduled start, and many hours can pass between two starts.
   GitHub sends the mail of a failed run to the person who set the schedule.
-- **A timer on a machine of the maintainer.** The timer starts the workflow 2 times an hour with `gh`.
+- **A timer on a machine of the maintainer.** The timer starts the workflow 2 times a day with `gh`.
   GitHub does not drop such a start.
   GitHub sends the mail of a failed run to the person who started the run.
 
@@ -47,10 +47,10 @@ ExecStart=/usr/bin/gh workflow run watch.yml -R hasumikin/fluxpinel-watch
 
 ```
 [Unit]
-Description=Start the watcher of the Fluxpinel job of matz/spinel, 2 times an hour
+Description=Start the watcher of the Fluxpinel job of matz/spinel, 2 times a day
 
 [Timer]
-OnCalendar=*:05,35
+OnCalendar=*-*-* 08,18:05:00
 Persistent=true
 
 [Install]

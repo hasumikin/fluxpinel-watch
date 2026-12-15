@@ -13,7 +13,8 @@ name: Watch the Fluxpinel job of matz/spinel
 
 on:
   schedule:
-    - cron: '7,37 * * * *'
+    # 08:07 and 18:07 in Japan
+    - cron: '7 23,9 * * *'
   workflow_dispatch:
     inputs:
       since:
