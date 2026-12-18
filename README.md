@@ -9,11 +9,21 @@ Thus GitHub sends no mail for the failure.
 
 The workflow [watch.yml](.github/workflows/watch.yml) fills the gap:
 
-- It reads the runs of the Fluxpinel job that completed after its own previous start.
-- It fails when one of the runs has a failed check.
+- It reads the newest run of the Fluxpinel job that ran to its end.
+- It fails when that run has a failed check.
 - GitHub then sends its mail for a failed workflow.
 
+A run that a newer push replaced is cancelled, and the workflow skips it.
+An older run with a failed check does not fail the workflow.
+A later commit fixed that check, and the master needs no work.
+
 The summary of a failed run names the commit, the failed checks and the run on matz/spinel.
+It also names 2 older runs:
+
+- the last run with no failed check
+- the first run with a failed check after it
+
+The commit that broke the check is between those 2 runs.
 
 ## The two starts of the workflow
 
@@ -24,8 +34,8 @@ The summary of a failed run names the commit, the failed checks and the run on m
   GitHub does not drop such a start.
   GitHub sends the mail of a failed run to the person who started the run.
 
-Each start reads the runs after the previous start of the workflow.
-Thus the two starts do not report a failed check twice.
+Each start reads the newest run only, and the workflow keeps no state.
+Thus each start fails while the newest run has a failed check.
 
 ## The timer
 
@@ -75,11 +85,10 @@ journalctl --user -u fluxpinel-watch.service
 Start the workflow from the Actions tab or with `gh`:
 
 ```
-gh workflow run watch.yml -f since=2026-12-07T12:00:00Z
+gh workflow run watch.yml -R hasumikin/fluxpinel-watch
 ```
 
-The input `since` is optional.
-Without the input, the workflow uses the start of its previous run.
+The workflow takes no input.
 
 ## Keep the workflow alive
 
